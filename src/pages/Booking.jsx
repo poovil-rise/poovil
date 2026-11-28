@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useSEO } from '../hooks/useSEO';
+import { Spinner } from '../components/Loader';
 
 const Booking = () => {
   useSEO({
@@ -19,8 +20,10 @@ const Booking = () => {
     addBooking,
     db,
     showToast,
-    setActiveSection
+    setActiveSection,
+    slotsLoading
   } = useApp();
+  const [submitting, setSubmitting] = useState(false);
 
   const today = new Date();
   const [calMonth, setCalMonth] = useState(today.getMonth());
@@ -132,8 +135,9 @@ const Booking = () => {
     setSelectedSlot(slot);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!name || !email || !age || !number) {
       showToast('Please fill in your details');
       return;
@@ -143,7 +147,9 @@ const Booking = () => {
       return;
     }
 
-    const success = addBooking(name, email, number, age, note);
+    setSubmitting(true);
+    const success = await addBooking(name, email, number, age, note);
+    setSubmitting(false);
     if (success) {
       // Clear forms
       setNote('');
@@ -233,6 +239,11 @@ const Booking = () => {
 
         <div className="slots-section">
           <h3 id="slotDateTitle">{slotTitle}</h3>
+          {slotsLoading && (
+            <div style={{ display: 'flex', alignItems: 'center', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '12px' }}>
+              <Spinner size={14} />Checking which times are free...
+            </div>
+          )}
           <div id="slotsContainer">
             {!selectedDate ? (
               <div style={{ color: 'var(--text-light)', fontSize: '14px', textAlign: 'center', padding: '40px 0' }}>
@@ -297,6 +308,8 @@ const Booking = () => {
                 <input
                   type="email"
                   value={email}
+                  readOnly
+                  title="Bookings use your account email"
                   onChange={(e) => setEmail(e.target.value)}
                   style={{
                     width: '100%',
@@ -374,8 +387,8 @@ const Booking = () => {
                     resize: 'vertical'
                   }}
                 />
-                <button type="submit" className="btn-primary">
-                  Confirm Booking
+                <button type="submit" className="btn-primary" disabled={submitting} aria-busy={submitting}>
+                  {submitting ? <><Spinner />Booking your session...</> : 'Confirm Booking'}
                 </button>
               </form>
             </div>

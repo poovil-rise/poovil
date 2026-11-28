@@ -2,7 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/jpeg" href="/assets/image_0.jpeg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#7c5c8a" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Poovil | Mental Health & Emotional Wellness</title>
     <meta name="description" content="Poovil provides online counseling and emotional wellness support with Tamil-speaking psychologists for anxiety, stress, overthinking, exam anxiety, parenting challenges, and personal growth." />
@@ -13,7 +17,8 @@
     <meta property="og:description" content="Poovil provides online counseling and emotional wellness support with Tamil-speaking psychologists for anxiety, stress, overthinking, exam anxiety, parenting challenges, and personal growth." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://poovil.vercel.app/" />
-    <meta property="og:image" content="https://poovil.vercel.app/assets/image_0.jpeg" />
+    <meta property="og:image" content="https://poovil.vercel.app/assets/og-image.jpg" />
+    <meta property="og:locale" content="en_IN" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -23,7 +28,8 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Poovil | Online Counseling & Tamil Psychologist | Mental Health & Emotional Wellness" />
     <meta name="twitter:description" content="Poovil provides online counseling and emotional wellness support with Tamil-speaking psychologists for anxiety, stress, overthinking, exam anxiety, parenting challenges, and personal growth." />
-    <meta name="twitter:image" content="https://poovil.vercel.app/assets/image_0.jpeg" />
+    <meta name="twitter:image" content="https://poovil.vercel.app/assets/og-image.jpg" />
+    <meta name="twitter:image:alt" content="Poovil Psychology and Emotional Wellness" />
 
     <!-- Generative Engine Optimization (GEO) & Local SEO Meta Tags -->
     <link rel="canonical" href="https://poovil.vercel.app/" />
@@ -41,14 +47,24 @@
       "@context": "https://schema.org",
       "@graph": [
         {
-          "@type": "Organization",
+          "@type": ["Organization", "ProfessionalService"],
           "@id": "https://poovil.vercel.app/#organization",
           "name": "Poovil",
           "slogan": "Bloom • Empower • Grow",
           "url": "https://poovil.vercel.app/",
           "sameAs": [
             "https://www.instagram.com/poovil.rise?igsh=NmRtN2djOTQxczVn",
-            "https://www.facebook.com/share/1E2Foyt97S/"
+            "https://www.facebook.com/share/1E2Foyt97S/",
+            "https://x.com/Poovil_Poovil"
+          ],
+          "email": "poovil.rise@gmail.com",
+          "image": "https://poovil.vercel.app/assets/og-image.jpg",
+          "areaServed": ["IN", "Worldwide"],
+          "availableLanguage": ["English", "Tamil", "Telugu"],
+          "employee": [
+            { "@id": "https://poovil.vercel.app/consultants#harishmitha-cb" },
+            { "@id": "https://poovil.vercel.app/consultants#subiksha-varsa-e" },
+            { "@id": "https://poovil.vercel.app/consultants#koushika-p" }
           ],
           "logo": "https://poovil.vercel.app/assets/image_0.jpeg",
           "description": "Poovil is a psychology and emotional wellness initiative providing online counseling and emotional support through qualified mental health professionals. Services include anxiety support, stress management, overthinking help, exam counseling, parenting guidance, and emotional wellness programs for individuals and families.",
@@ -101,6 +117,36 @@
             "@id": "https://poovil.vercel.app/#organization"
           },
           "description": "Therapy and counseling sessions available with qualified Tamil-speaking psychologists."
+        },
+        {
+          "@type": "Person",
+          "@id": "https://poovil.vercel.app/consultants#harishmitha-cb",
+          "name": "Harishmitha CB",
+          "jobTitle": "Psychologist",
+          "description": "Holistic Wellness & Emotional Health",
+          "knowsLanguage": ["English", "Tamil", "Telugu"],
+          "image": "https://poovil.vercel.app/assets/image_5.jpeg",
+          "worksFor": { "@id": "https://poovil.vercel.app/#organization" }
+        },
+        {
+          "@type": "Person",
+          "@id": "https://poovil.vercel.app/consultants#subiksha-varsa-e",
+          "name": "Subiksha Varsa E",
+          "jobTitle": "Psychologist",
+          "description": "Relationships, Family & Problem-Solving",
+          "knowsLanguage": ["English", "Tamil"],
+          "image": "https://poovil.vercel.app/assets/image_6.jpeg",
+          "worksFor": { "@id": "https://poovil.vercel.app/#organization" }
+        },
+        {
+          "@type": "Person",
+          "@id": "https://poovil.vercel.app/consultants#koushika-p",
+          "name": "Koushika P",
+          "jobTitle": "Psychologist",
+          "description": "Stress Management & Skill Development",
+          "knowsLanguage": ["English", "Tamil"],
+          "image": "https://poovil.vercel.app/assets/image_7.jpeg",
+          "worksFor": { "@id": "https://poovil.vercel.app/#organization" }
         }
       ]
     }
@@ -113,6 +159,10 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>Poovil – Online Counseling with Tamil-Speaking Psychologists</h1>
+      <p>Poovil offers online counseling and emotional wellness support for anxiety, stress, overthinking, exam anxiety, parenting challenges and personal growth. Please enable JavaScript to book a session, or email poovil.rise@gmail.com.</p>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

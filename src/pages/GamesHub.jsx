@@ -8,7 +8,7 @@ const GamesHub = () => {
     {
       id: 'letters',
       title: 'Letters Never Sent',
-      icon: '/assets/letters_icon.png',
+      icon: '/assets/letters_icon.webp',
       description: 'Write down unspoken words on an airplane and watch it fly away into the sky. A therapeutic letting go exercise.',
       color: 'linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%)',
       textColor: '#2a5298'
@@ -16,7 +16,7 @@ const GamesHub = () => {
     {
       id: 'bloom',
       title: 'Thought Water',
-      icon: '/assets/bloom_icon.png',
+      icon: '/assets/bloom_icon.webp',
       description: 'Drop your heavy thoughts into a serene pond and watch them transform into beautiful, calm lotus flowers.',
       color: 'linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%)',
       textColor: '#c94b4b'
@@ -24,7 +24,7 @@ const GamesHub = () => {
     {
       id: 'invaders',
       title: 'Thought Invaders',
-      icon: '/assets/invaders_icon.png',
+      icon: '/assets/invaders_icon.webp',
       description: 'An arcade-style game to practice cognitive defusion by playfully blasting away your negative racing thoughts.',
       color: 'linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%)',
       textColor: '#4a00e0'
@@ -32,7 +32,7 @@ const GamesHub = () => {
     {
       id: 'heartbeat',
       title: 'Heartbeat Drummer',
-      icon: '/assets/heartbeat_icon.png',
+      icon: '/assets/heartbeat_icon.webp',
       description: 'Tap along to find your calm rhythm in this deeply relaxing procedural audio-visual heartbeat experience.',
       color: 'linear-gradient(135deg, #fbcfe8 0%, #fdba74 100%)',
       textColor: '#c2410c'
@@ -67,7 +67,7 @@ const GamesHub = () => {
             onClick={() => setActiveSection(game.id)}
           >
             <div className="game-card-icon">
-              <img src={game.icon} alt={game.title} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }} />
+              <img src={game.icon} alt={game.title} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }} />
             </div>
             
             <div className="game-card-content">

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { Spinner } from '../components/Loader';
 
 const Login = () => {
   const { login, register, setActiveSection } = useApp();
@@ -16,38 +17,38 @@ const Login = () => {
   const [regAge, setRegAge] = useState('');
   const [regPass, setRegPass] = useState('');
   const [regErr, setRegErr] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setLoginErr('');
     if (!loginEmail || !loginPass) {
       setLoginErr('Please fill in all fields');
       return;
     }
-    const res = login(loginEmail, loginPass);
+    setSubmitting(true);
+    const res = await login(loginEmail, loginPass);
+    setSubmitting(false);
     if (!res.success) {
       setLoginErr(res.error);
     }
   };
 
-  const handleRegisterSubmit = (e) => {
+  const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setRegErr('');
     if (!regName || !regEmail || !regAge || !regPass) {
       setRegErr('Please fill in all fields');
       return;
     }
-    if (regPass.length < 6) {
-      setRegErr('Password must be at least 6 characters');
+    if (regPass.length < 8) {
+      setRegErr('Password must be at least 8 characters');
       return;
     }
-    const res = register(regName, regEmail, regAge, regPass);
-    if (res.success) {
-      // Switch tab to login after short delay
-      setTimeout(() => {
-        setActiveTab('login');
-      }, 1000);
-    } else {
+    setSubmitting(true);
+    const res = await register(regName, regEmail, regAge, regPass);
+    setSubmitting(false);
+    if (!res.success) {
       setRegErr(res.error);
     }
   };
@@ -77,7 +78,7 @@ const Login = () => {
         </button>
 
         <div className="logo-area">
-          <img src="/assets/image_0.jpeg" className="logo-img-real" alt="Poovil Logo" />
+          <img src="/assets/logo-mark.webp" className="logo-img-real" alt="Poovil Logo" />
           <div className="brand-name">POOVIL</div>
           <div className="brand-sub">Psychology &amp; Wellness</div>
         </div>
@@ -135,7 +136,9 @@ const Login = () => {
                 color: 'var(--text)'
               }}
             />
-            <button type="submit" className="btn-primary">Sign In</button>
+            <button type="submit" className="btn-primary" disabled={submitting} aria-busy={submitting}>
+              {submitting ? <><Spinner />Signing in...</> : 'Sign In'}
+            </button>
             <div className="err" id="loginErr">{loginErr}</div>
           </form>
         ) : (
@@ -199,7 +202,7 @@ const Login = () => {
             <label>Password</label>
             <input 
               type="password" 
-              placeholder="Min 6 characters"
+              placeholder="Min 8 characters"
               value={regPass}
               onChange={(e) => setRegPass(e.target.value)}
               style={{
@@ -214,7 +217,9 @@ const Login = () => {
                 color: 'var(--text)'
               }}
             />
-            <button type="submit" className="btn-primary">Create Account</button>
+            <button type="submit" className="btn-primary" disabled={submitting} aria-busy={submitting}>
+              {submitting ? <><Spinner />Creating your account...</> : 'Create Account'}
+            </button>
             <div className="err" id="regErr">{regErr}</div>
           </form>
         )}

@@ -72,7 +72,7 @@ const Services = () => {
   return (
     <div id="servicesSection" className="fade-in" style={{ paddingBottom: '48px' }}>
       <div className="services-hero">
-        <img id="footerLogoImg" src="/assets/image_2.png" alt="Poovil" />
+        <img id="footerLogoImg" src="/assets/logo.webp" alt="Poovil" />
         <div>
           <h2>Services <em>Provided</em></h2>
           <p className="hero-subtitle">Comprehensive therapy and counseling services tailored to your unique needs!!</p>

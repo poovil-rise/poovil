@@ -55,7 +55,7 @@ const Queries = () => {
   return (
     <div id="queriesSection" className="fade-in" style={{ paddingBottom: '48px' }}>
       <div className="queries-hero">
-        <img id="footerLogoImg" src="/assets/image_2.png" alt="Poovil" />
+        <img id="footerLogoImg" src="/assets/logo.webp" alt="Poovil" />
         <div>
           <h2>Queries &amp; <em>Response</em></h2>
           <p className="hero-subtitle">Answers to the most common questions about counseling and therapy!!</p>

@@ -193,7 +193,7 @@ const ThoughtBloom = () => {
       <Petals />
       <div className="center-glow" />
 
-      <audio ref={bgMusicRef} src="/assets/mixkit-silent-descent-614.mp3" loop />
+      <audio ref={bgMusicRef} src="/assets/silent-descent.mp3" loop />
       
       {/* LEFT COLUMN: STATS */}
       <div className="flower-left-col">
@@ -242,7 +242,7 @@ const ThoughtBloom = () => {
           
           {/* Full Floral Image (Reveals via Clock Wipe) */}
           <img 
-            src="/assets/poovil-heart-full.jpg" 
+            src="/assets/poovil-heart-full.webp" 
             alt="Poovil Blooming" 
             className="flower-logo-img" 
             style={{ 

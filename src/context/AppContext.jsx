@@ -1,12 +1,148 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import React, { createContext, useState, useEffect, useContext, useCallback, useRef } from 'react';
 
 const AppContext = createContext();
 
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbytlqN_rqeb2j_T2i_a0qT1eGiIgcor_HEAAY1sBLzuxPLZ0AIvBF6hoJsCMcTheF1HUw/exec";
 
+// ---------- Page URLs (so every section has its own address for Google & sharing) ----------
+export const SECTION_PATHS = {
+  about: '/',
+  consultants: '/consultants',
+  booking: '/booking',
+  services: '/services',
+  blog: '/blog',
+  queries: '/queries',
+  reachus: '/reach-us',
+  games_hub: '/games',
+  letters: '/games/letters-never-sent',
+  bloom: '/games/thought-bloom',
+  invaders: '/games/thought-invaders',
+  heartbeat: '/games/heartbeat-drummer',
+  pop_pressure: '/games/pop-the-pressure',
+  mybookings: '/my-bookings',
+  login: '/login',
+  admin: '/admin'
+};
+
+export const pathFor = (section) => SECTION_PATHS[section] || '/';
+
+const sectionFromPath = (pathname) => {
+  const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+  const match = Object.entries(SECTION_PATHS).find(([, p]) => p === clean);
+  return match ? match[0] : 'about';
+};
+
+const ADMIN_TOKEN_KEY = 'poovilAdminToken';
+const SESSION_KEY = 'poovilSession';
+const MY_BOOKINGS_KEY = 'poovilMyBookings';
+const GUEST = () => ({ id: 'guest_' + Date.now(), name: 'Guest', email: '', age: '', number: '', role: 'user' });
+const ADMIN_USER = { id: 'admin', name: 'Admin', email: '', role: 'admin' };
+
+// Pages that need a signed-in client account
+const SIGNED_IN_ONLY = ['booking', 'mybookings'];
+export const isSignedInUser = (u) => !!u && u.role === 'user' && !!u.email;
+
+// ---------- Browser cache ----------
+// Pages show the last copy straight away, then quietly swap in fresh data from Google.
+// Only the signed-in person's own details are cached (never other clients' details),
+// private session notes are left out, and everything personal is cleared on sign-out.
+const CACHE_KEYS = {
+  user: 'poovilUserCache',
+  myBookings: 'poovilMyBookingsCache',
+  blogs: 'poovilBlogsCache',
+  slots: 'poovilSlotsCache'
+};
+const readCache = (key) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+const writeCache = (key, value) => {
+  try {
+    if (value === null || value === undefined) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch { /* storage full or blocked */ }
+};
+
+// Older Apps Script versions don't send bookings with getMe/login; ask for them separately then
+const bookingsFrom = async (data, session) => {
+  if (Array.isArray(data.bookings)) return data.bookings;
+  try {
+    const res = await postToScript({ action: 'getMyBookings', session }, { quiet: true });
+    return res.status === 'success' && Array.isArray(res.bookings) ? res.bookings : [];
+  } catch {
+    return [];
+  }
+};
+
+// Shape a booking from the sheet for the My Bookings table
+const toMyBooking = (b) => ({
+  id: b.bookingId,
+  userId: b.userId,
+  consultantName: b.consultant,
+  date: b.date,
+  time: b.time,
+  status: b.status,
+  note: b.issue
+});
+
+const getStored = (store, key) => {
+  try { return store.getItem(key) || ''; } catch { return ''; }
+};
+const setStored = (store, key, value) => {
+  try { value ? store.setItem(key, value) : store.removeItem(key); } catch { /* storage blocked */ }
+};
+
+// ---------- Network activity (drives the thin loading bar at the top of the page) ----------
+let inFlight = 0;
+const busyListeners = new Set();
+const setInFlight = (delta) => {
+  inFlight = Math.max(0, inFlight + delta);
+  busyListeners.forEach(fn => fn(inFlight > 0));
+};
+// Wraps a request so the top loading bar shows while it runs (quiet: true skips the bar)
+const track = async (promise, quiet) => {
+  if (!quiet) setInFlight(1);
+  try { return await promise; } finally { if (!quiet) setInFlight(-1); }
+};
+
+// POST as text/plain so the browser can read Apps Script's reply without a CORS preflight
+const postToScript = (payload, { quiet = false } = {}) => track(
+  fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  }).then(res => res.json()),
+  quiet
+);
+
+const getFromScript = (action, { quiet = false } = {}) => track(
+  fetch(`${APPS_SCRIPT_URL}?action=${action}`).then(res => res.json()),
+  quiet
+);
+
 export const AppProvider = ({ children }) => {
+  // What the browser cache had when the page opened
+  const [initialCache] = useState(() => {
+    const hasSession = !!getStored(localStorage, SESSION_KEY);
+    const user = hasSession ? readCache(CACHE_KEYS.user) : null;
+    const mine = user ? readCache(CACHE_KEYS.myBookings) : null;
+    return {
+      user: user && isSignedInUser(user) ? user : null,
+      myBookings: mine && user && mine.userId === user.id ? mine.bookings : null,
+      blogs: readCache(CACHE_KEYS.blogs),
+      slots: readCache(CACHE_KEYS.slots)
+    };
+  });
+
   const [currentUser, setCurrentUser] = useState(() => {
-    return { id: 'guest_' + Date.now(), name: 'Guest', email: '', age: '', number: '', role: 'user' };
+    try {
+      if (sessionStorage.getItem(ADMIN_TOKEN_KEY)) return ADMIN_USER;
+    } catch { /* storage blocked */ }
+    return initialCache.user || GUEST(); // cached user: signed in straight away after a reload
   });
 
   const defaultBlogs = [
@@ -38,35 +174,30 @@ export const AppProvider = ({ children }) => {
       content: "Many of us grow up believing that being \"good\" means saying yes to every request, helping everyone around us, and neglecting our own needs. However, saying yes to others when your body is screaming \"no\" only leads to resentment, fatigue, and burnout.\n\nBoundaries are not walls to keep people out; they are doors that govern who and what we let into our life. They protect your energy, emotional wellness, and self-respect.\n\nSimple ways to set healthy boundaries:\n1. **Use direct language**: \"I would love to help, but I do not have the bandwidth for this right now.\" You do not owe anyone a detailed excuse.\n2. **Protect your personal time**: Decide on a time in the evening where you turn off work notifications and stick to it.\n3. **Acknowledge the discomfort**: Setting boundaries can trigger guilt, especially if you are a people-pleaser. Understand that this guilt is a normal part of growth—it is the sound of your old habits adjusting to healthy new ones.\n\nBoundaries allow you to love others from a full cup rather than a place of exhaustion."
     }
   ];
-  
-  const [db, setDb] = useState(() => {
-    const saved = localStorage.getItem('poovilDB');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return {
-          users: parsed.users || [
-            { id: 'admin', email: 'admin@poovil.com', password: 'admin123', role: 'admin', name: 'Admin' },
-            { id: 'u1', email: 'test@test.com', password: 'test123', role: 'user', name: 'Demo User', age: 28, number:1234567890 }
-          ],
-          bookings: parsed.bookings || [],
-          blogs: parsed.blogs || defaultBlogs
-        };
-      } catch (e) {
-        console.error("Error parsing poovilDB:", e);
-      }
-    }
-    return {
-      users: [
-        { id: 'admin', email: 'admin@poovil.com', password: 'admin123', role: 'admin', name: 'Admin' },
-        { id: 'u1', email: 'test@test.com', password: 'test123', role: 'user', name: 'Demo User', age: 28, number:1234567890 }
-      ],
-      bookings: [],
-      blogs: defaultBlogs
-    };
-  });
 
-  const [activeSection, setActiveSection] = useState('about');
+  // Accounts, blog posts and bookings all live in the Google Sheet (via Apps Script),
+  // so they are the same on every device. `bookings` here only holds taken slots.
+  const [db, setDb] = useState(() => ({
+    bookings: Array.isArray(initialCache.slots) ? initialCache.slots : [],
+    blogs: Array.isArray(initialCache.blogs) ? initialCache.blogs : []
+  }));
+  // Loading flags so pages can show a spinner instead of looking empty or frozen
+  const [slotsLoading, setSlotsLoading] = useState(true); // booking page always re-checks free times
+  const [blogsLoading, setBlogsLoading] = useState(() => !initialCache.blogs);
+  const [accountBookingsLoading, setAccountBookingsLoading] = useState(
+    () => !!getStored(localStorage, SESSION_KEY) && !initialCache.myBookings
+  );
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    busyListeners.add(setBusy);
+    return () => busyListeners.delete(setBusy);
+  }, []);
+  const [serverBlogsEmpty, setServerBlogsEmpty] = useState(false);
+
+  // The signed-in client's own bookings, loaded from the sheet (same on every device)
+  const [accountBookings, setAccountBookings] = useState(() => initialCache.myBookings || []);
+
+  const [activeSection, setActiveSectionState] = useState(() => sectionFromPath(window.location.pathname));
   const [selectedConsultant, setSelectedConsultant] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedSlot, setSelectedSlot] = useState(null);
@@ -81,7 +212,7 @@ export const AppProvider = ({ children }) => {
       exp: '2 years exp.',
       emoji: '👩‍⚕️',
       slots: ['9:00 AM', '10:00 AM', '11:00 AM', '2:00 PM', '3:00 PM', '4:00 PM'],
-      photo: '/assets/image_9.jpeg'
+      photo: '/assets/image_5.jpeg'
     },
     {
       id: 'c2',
@@ -105,96 +236,246 @@ export const AppProvider = ({ children }) => {
     }
   ]);
 
-  // Fetch bookings from Google Sheets on load
+  // ---------- Routing ----------
+  // Refs so navigation always sees the latest user, even right after signing in
+  const userRef = useRef(currentUser);
+  userRef.current = currentUser;
+  const afterLoginRef = useRef(null);
+  const [authChecked, setAuthChecked] = useState(() => !getStored(localStorage, SESSION_KEY) || !!initialCache.user);
+
+  const setActiveSection = useCallback((target, { replace = false } = {}) => {
+    let section = target;
+    // Booking and My Bookings need an account: send guests to sign in / register first,
+    // then bring them back to where they were going.
+    if (SIGNED_IN_ONLY.includes(section) && !isSignedInUser(userRef.current)) {
+      afterLoginRef.current = section;
+      section = 'login';
+      setToastMessage('Please sign in or create an account to book a session.');
+      setTimeout(() => setToastMessage(''), 3500);
+    }
+    const path = pathFor(section);
+    if (window.location.pathname !== path) {
+      window.history[replace ? 'replaceState' : 'pushState']({ section }, '', path);
+    }
+    setActiveSectionState(section);
+    window.scrollTo(0, 0);
+  }, []);
+
   useEffect(() => {
-    fetch(`${APPS_SCRIPT_URL}?action=getBookings`)
-      .then(res => res.json())
+    const onPop = () => setActiveSectionState(sectionFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Unknown URLs go home; the admin page needs an admin session
+  useEffect(() => {
+    const known = Object.values(SECTION_PATHS).includes(window.location.pathname.replace(/\/+$/, '') || '/');
+    if (!known) setActiveSection('about', { replace: true });
+  }, [setActiveSection]);
+
+  useEffect(() => {
+    if (activeSection === 'admin' && currentUser.role !== 'admin') setActiveSection('about', { replace: true });
+  }, [activeSection, currentUser.role, setActiveSection]);
+
+  // Someone opening /booking or /my-bookings directly (after we know if they're signed in)
+  useEffect(() => {
+    if (authChecked && SIGNED_IN_ONLY.includes(activeSection) && !isSignedInUser(currentUser)) {
+      setActiveSection(activeSection, { replace: true });
+    }
+  }, [authChecked, activeSection, currentUser, setActiveSection]);
+
+  // ---------- Booked slots (public, no personal details) ----------
+  const refreshSlots = useCallback(() => {
+    return getFromScript('getSlots', { quiet: true })
       .then(data => {
-        if (data.status === 'success' && data.bookings) {
-          const fetchedBookings = data.bookings.map(b => {
-            const matchedConsultant = consultants.find(c => c.name === b.consultant);
+        if (data.status === 'success' && Array.isArray(data.slots)) {
+          const slots = data.slots.map(s => {
+            const matched = consultants.find(c => c.name === s.consultant);
             return {
-              id: b.bookingId,
-              userId: b.clientEmail, // Use email to map to user since ID isn't in sheet
-              consultantId: matchedConsultant ? matchedConsultant.id : null,
-              consultantName: b.consultant,
-              date: b.date,
-              time: b.time,
-              clientName: b.clientName,
-              clientEmail: b.clientEmail,
-              clientAge: b.clientAge,
-              clientNumber: b.clientNumber,
-              note: b.issue,
-              status: b.status,
-              bookedAt: b.bookedAt
+              consultantId: matched ? matched.id : null,
+              consultantName: s.consultant,
+              date: s.date,
+              time: s.time,
+              status: s.status
             };
           });
-          setDb(prev => ({ ...prev, bookings: fetchedBookings }));
+          setDb(prev => ({ ...prev, bookings: slots }));
+          writeCache(CACHE_KEYS.slots, slots);
         }
       })
-      .catch(err => console.error('Failed to fetch bookings from Sheets:', err));
+      .catch(err => console.error('Failed to fetch booked slots:', err))
+      .finally(() => setSlotsLoading(false));
   }, [consultants]);
 
-  // Sync to localstorage
+  useEffect(() => { refreshSlots(); }, [refreshSlots]);
+
+  // ---------- Blog posts (shared for everyone) ----------
+  const refreshBlogs = useCallback(() => {
+    return getFromScript('getBlogs', { quiet: !!initialCache.blogs })
+      .then(data => {
+        if (data.status !== 'success' || !Array.isArray(data.blogs)) throw new Error(data.error);
+        if (data.blogs.length > 0) {
+          setDb(prev => ({ ...prev, blogs: data.blogs }));
+          writeCache(CACHE_KEYS.blogs, data.blogs);
+          setServerBlogsEmpty(false);
+        } else {
+          setDb(prev => ({ ...prev, blogs: defaultBlogs })); // show the starter articles
+          setServerBlogsEmpty(true);
+        }
+      })
+      .catch(err => {
+        console.error('Failed to fetch blog posts:', err);
+        setDb(prev => (prev.blogs.length ? prev : { ...prev, blogs: defaultBlogs }));
+      })
+      .finally(() => setBlogsLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { refreshBlogs(); }, [refreshBlogs]);
+
+  // ---------- Local storage ----------
+  // Older versions kept accounts (plain-text passwords) and bookings here; remove them.
   useEffect(() => {
-    localStorage.setItem('poovilDB', JSON.stringify(db));
-  }, [db]);
+    try {
+      localStorage.removeItem('poovilDB');
+      localStorage.removeItem(MY_BOOKINGS_KEY);
+    } catch { /* ignore */ }
+  }, []);
 
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3000);
   };
 
-  const login = (email, password) => {
-    const user = db.users.find(u => u.email === email && u.password === password);
-    if (!user) {
-      return { success: false, error: 'Invalid email or password' };
+  // ---------- Accounts (stored in the Google Sheet, work on every device) ----------
+  // Stay signed in after a refresh, on this device
+  useEffect(() => {
+    const session = getStored(localStorage, SESSION_KEY);
+    if (!session) return;
+    // One request returns the user AND their bookings. With a cached copy on screen,
+    // it runs quietly in the background.
+    postToScript({ action: 'getMe', session }, { quiet: !!initialCache.user })
+      .then(async data => {
+        if (data.status === 'success') {
+          if (userRef.current.role !== 'admin') userRef.current = data.user;
+          setCurrentUser(prev => (prev.role === 'admin' ? prev : data.user));
+          setAccountBookings((await bookingsFrom(data, session)).map(toMyBooking));
+        } else {
+          // Session expired: sign out on this device
+          setStored(localStorage, SESSION_KEY, '');
+          if (userRef.current.role !== 'admin') {
+            userRef.current = GUEST();
+            setCurrentUser(prev => (prev.role === 'admin' ? prev : userRef.current));
+          }
+          setAccountBookings([]);
+        }
+      })
+      .catch(() => { /* offline: keep the cached copy */ })
+      .finally(() => {
+        setAccountBookingsLoading(false);
+        setAuthChecked(true);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep the signed-in person's own details cached; clear them when they sign out
+  useEffect(() => {
+    if (isSignedInUser(currentUser)) {
+      writeCache(CACHE_KEYS.user, currentUser);
+      writeCache(CACHE_KEYS.myBookings, {
+        userId: currentUser.id,
+        bookings: accountBookings.map(({ note: _note, ...rest }) => rest) // private notes stay out of the cache
+      });
+    } else if (currentUser.role !== 'admin') {
+      writeCache(CACHE_KEYS.user, null);
+      writeCache(CACHE_KEYS.myBookings, null);
     }
-    setCurrentUser(user);
-    if (user.role === 'admin') {
-      setActiveSection('admin');
-    } else {
+  }, [currentUser, accountBookings]);
+
+  const login = async (email, password) => {
+    try {
+      const data = await postToScript({ action: 'login', email: email.trim(), password });
+      if (data.status !== 'success') {
+        return { success: false, error: data.error || 'Invalid email or password' };
+      }
+      setStored(localStorage, SESSION_KEY, data.session);
+      userRef.current = data.user;
+      setCurrentUser(data.user);
+      // Bookings normally come back with the sign-in (older scripts: one extra request)
+      if (!Array.isArray(data.bookings)) setAccountBookingsLoading(true);
+      bookingsFrom(data, data.session).then(list => {
+        setAccountBookings(list.map(toMyBooking));
+        setAccountBookingsLoading(false);
+      });
+      const next = afterLoginRef.current || 'about';
+      afterLoginRef.current = null;
+      setActiveSection(next);
+      showToast(next === 'booking'
+        ? `Welcome, ${data.user.name}! Now pick a date and time.`
+        : `Welcome back, ${data.user.name}!`);
+      return { success: true };
+    } catch {
+      return { success: false, error: 'Could not reach the server. Check your connection.' };
+    }
+  };
+
+  const register = async (name, email, age, password, number = '') => {
+    try {
+      const data = await postToScript({ action: 'register', name: name.trim(), email: email.trim(), age, password, number });
+      if (data.status !== 'success') {
+        return { success: false, error: data.error || 'Could not create your account.' };
+      }
+      // Sign straight in, so a new client goes right back to booking
+      return login(email, password);
+    } catch {
+      return { success: false, error: 'Could not reach the server. Check your connection.' };
+    }
+  };
+
+  // ---------- Admin (checked by the Apps Script, not in the browser) ----------
+  const adminRequest = async (action, extra = {}, options = {}) => {
+    let token = '';
+    try { token = sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''; } catch { /* ignore */ }
+    const data = await postToScript({ action, token, ...extra }, options);
+    if (data.error === 'unauthorized' || data.error === 'locked') {
+      try { sessionStorage.removeItem(ADMIN_TOKEN_KEY); } catch { /* ignore */ }
+      setCurrentUser(GUEST());
       setActiveSection('about');
+      showToast('Admin session expired. Please sign in again.');
     }
-    showToast(`Welcome back, ${user.name}!`);
-    return { success: true };
+    return data;
   };
 
-  const adminLogin = (password) => {
-    const admin = db.users.find(u => u.role === 'admin' && u.password === password);
-    if (!admin) {
-      return { success: false, error: 'Incorrect password. Try again.' };
+  const adminLogin = async (password) => {
+    try {
+      const data = await postToScript({ action: 'verifyAdmin', token: password });
+      if (data.status !== 'success') {
+        const msg = data.error === 'locked'
+          ? 'Too many attempts. Try again in 15 minutes.'
+          : data.error === 'admin_not_configured'
+            ? 'Admin password is not set up in Apps Script yet.'
+            : 'Incorrect password. Try again.';
+        return { success: false, error: msg };
+      }
+      try { sessionStorage.setItem(ADMIN_TOKEN_KEY, password); } catch { /* ignore */ }
+      setCurrentUser(ADMIN_USER);
+      setActiveSection('admin');
+      showToast('Admin Panel unlocked.');
+      return { success: true };
+    } catch {
+      return { success: false, error: 'Could not reach the server. Check your connection.' };
     }
-    setCurrentUser(admin);
-    setActiveSection('admin');
-    showToast('Admin Panel unlocked.');
-    return { success: true };
-  };
-
-  const register = (name, email, age, password) => {
-    if (db.users.find(u => u.email === email)) {
-      return { success: false, error: 'Email already registered' };
-    }
-    const newUser = {
-      id: 'u' + Date.now(),
-      email,
-      password,
-      role: 'user',
-      name,
-      number,
-      age: parseInt(age)
-    };
-    
-    setDb(prev => ({
-      ...prev,
-      users: [...prev.users, newUser]
-    }));
-    showToast('Account created! Please sign in.');
-    return { success: true };
   };
 
   const logout = () => {
-    setCurrentUser({ id: 'guest_' + Date.now(), name: 'Guest', email: '', age: '',number: '' ,role: 'user' });
+    setStored(sessionStorage, ADMIN_TOKEN_KEY, '');
+    const session = getStored(localStorage, SESSION_KEY);
+    if (session) {
+      postToScript({ action: 'logout', session }).catch(() => { /* ignore */ });
+      setStored(localStorage, SESSION_KEY, '');
+    }
+    setAccountBookings([]);
+    setCurrentUser(GUEST());
     setSelectedConsultant(null);
     setSelectedDate(null);
     setSelectedSlot(null);
@@ -202,36 +483,18 @@ export const AppProvider = ({ children }) => {
     showToast('Signed out successfully.');
   };
 
-  const sendAdminNotification = (booking) => {
-    const payload = {
-      bookingId: booking.id,
-      clientName: booking.clientName,
-      clientEmail: booking.clientEmail,
-      clientAge: booking.clientAge,
-      clientNumber: booking.clientNumber, 
-      consultant: booking.consultantName,
-      date: booking.date,
-      time: booking.time,
-      issue: booking.note,
-      bookedAt: new Date(booking.bookedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-    };
-    
-    fetch(APPS_SCRIPT_URL, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    })
-    .then(() => console.log('Booking saved to Sheets + admin notified ✓'))
-    .catch(err => console.warn('Notification failed:', err));
-  };
-
-  const addBooking = (name, email, number, age, note) => {
+  // ---------- Bookings ----------
+  // Waits for the Google Sheet to confirm, so the client only sees "confirmed" when it really is.
+  const addBooking = async (name, email, number, age, note) => {
+    if (!isSignedInUser(currentUser)) {
+      setActiveSection('booking'); // sends guests to sign in first
+      return false;
+    }
     if (!selectedConsultant || !selectedDate || !selectedSlot) {
       showToast('Missing booking specifications.');
       return false;
     }
-    
+
     const newBooking = {
       id: 'b' + Date.now(),
       userId: currentUser.id,
@@ -241,69 +504,128 @@ export const AppProvider = ({ children }) => {
       time: selectedSlot,
       clientName: name,
       clientEmail: email,
-      clientAge: parseInt(age),
+      clientAge: parseInt(age, 10),
       clientNumber: number,
       note,
       status: 'pending',
       bookedAt: new Date().toISOString()
     };
 
+    const session = getStored(localStorage, SESSION_KEY);
+    let data;
+    try {
+      data = await postToScript({
+        action: 'createBooking',
+        session: session || undefined,
+        bookingId: newBooking.id,
+        clientName: newBooking.clientName,
+        clientEmail: newBooking.clientEmail,
+        clientAge: newBooking.clientAge,
+        clientNumber: newBooking.clientNumber,
+        consultant: newBooking.consultantName,
+        date: newBooking.date,
+        time: newBooking.time,
+        issue: newBooking.note,
+        bookedAt: new Date(newBooking.bookedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+      });
+    } catch {
+      showToast('Could not reach the server. Please check your connection and try again.');
+      return false;
+    }
+
+    if (data.status !== 'success') {
+      showToast(data.error === 'slot_taken'
+        ? 'Sorry, that slot was just booked by someone else. Please pick another time.'
+        : data.error === 'login_required'
+          ? 'Your sign-in has expired. Please sign in again and re-book.'
+          : 'We could not save your booking. Please check your details and try again.');
+      refreshSlots();
+      return false;
+    }
+
+    // Confirmed: mark the slot as taken and show it in My Bookings straight away
     setDb(prev => ({
       ...prev,
-      bookings: [...prev.bookings, newBooking]
+      bookings: [...prev.bookings, {
+        id: newBooking.id, consultantId: newBooking.consultantId, consultantName: newBooking.consultantName,
+        date: newBooking.date, time: newBooking.time, status: 'pending'
+      }]
     }));
-    
-    sendAdminNotification(newBooking);
+    setAccountBookings(prev => [...prev, {
+      id: newBooking.id, userId: newBooking.userId, consultantName: newBooking.consultantName,
+      date: newBooking.date, time: newBooking.time, status: 'pending', note: newBooking.note
+    }]);
     showToast('Booking confirmed! See you soon.');
     setSelectedSlot(null);
     return true;
   };
 
-  const addBlogPost = (title, content, author, icon, specialty) => {
-    const newPost = {
-      id: 'blog_' + Date.now(),
-      title,
-      content,
-      author: author || 'Admin',
-      icon: icon || '📝',
-      specialty: specialty || 'General',
-      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    };
-    setDb(prev => ({
-      ...prev,
-      blogs: [newPost, ...(prev.blogs || [])]
-    }));
-    showToast('Blog article published successfully!');
-    return newPost;
+  // ---------- Blog editing (admin, saved to the sheet) ----------
+  // The first time the admin opens the site with an empty Blogs tab, copy the starter articles in.
+  useEffect(() => {
+    if (currentUser.role !== 'admin' || !serverBlogsEmpty) return;
+    adminRequest('seedBlogs', { blogs: [...defaultBlogs].reverse() })
+      .then(data => { if (data.status === 'success') refreshBlogs(); })
+      .catch(() => { /* try again next time */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser.role, serverBlogsEmpty]);
+
+  const addBlogPost = async (title, content, author, icon, specialty) => {
+    try {
+      const data = await adminRequest('addBlog', { post: { title, content, author, icon, specialty } });
+      if (data.status !== 'success') throw new Error(data.error);
+      setDb(prev => ({ ...prev, blogs: [data.post, ...(prev.blogs || [])] }));
+      setServerBlogsEmpty(false);
+      showToast('Blog article published successfully!');
+      return data.post;
+    } catch {
+      showToast('Could not publish the article. Please try again.');
+      return null;
+    }
   };
 
-  const updateBlogPost = (id, updatedFields) => {
-    setDb(prev => {
-      const updatedBlogs = (prev.blogs || []).map(post => {
-        if (post.id === id) {
-          return { ...post, ...updatedFields };
-        }
-        return post;
-      });
-      return { ...prev, blogs: updatedBlogs };
-    });
-    showToast('Blog article updated successfully!');
-    return true;
+  const updateBlogPost = async (id, updatedFields) => {
+    try {
+      const data = await adminRequest('updateBlog', { id, post: updatedFields });
+      if (data.status !== 'success') throw new Error(data.error);
+      setDb(prev => ({
+        ...prev,
+        blogs: (prev.blogs || []).map(post => (post.id === id ? { ...post, ...updatedFields } : post))
+      }));
+      showToast('Blog article updated successfully!');
+      return true;
+    } catch {
+      showToast('Could not update the article. Please try again.');
+      return false;
+    }
   };
 
-  const deleteBlogPost = (id) => {
-    setDb(prev => {
-      const filteredBlogs = (prev.blogs || []).filter(post => post.id !== id);
-      return { ...prev, blogs: filteredBlogs };
-    });
-    showToast('Blog article deleted.');
-    return true;
+  const deleteBlogPost = async (id) => {
+    try {
+      const data = await adminRequest('deleteBlog', { id });
+      if (data.status !== 'success') throw new Error(data.error);
+      setDb(prev => ({ ...prev, blogs: (prev.blogs || []).filter(post => post.id !== id) }));
+      showToast('Blog article deleted.');
+      return true;
+    } catch {
+      showToast('Could not delete the article. Please try again.');
+      return false;
+    }
   };
+
+  // "My Bookings": the signed-in client's bookings from the sheet
+  const myBookings = accountBookings;
 
   return (
     <AppContext.Provider value={{
       currentUser,
       db,
+      myBookings,
+      authChecked,
+      busy,
+      slotsLoading,
+      blogsLoading,
+      accountBookingsLoading,
       activeSection,
       setActiveSection,
       selectedConsultant,
@@ -317,11 +639,13 @@ export const AppProvider = ({ children }) => {
       consultants,
       login,
       adminLogin,
+      adminRequest,
       register,
       logout,
       addBooking,
+      refreshSlots,
+      refreshBlogs,
       setDb,
-      APPS_SCRIPT_URL,
       addBlogPost,
       updateBlogPost,
       deleteBlogPost

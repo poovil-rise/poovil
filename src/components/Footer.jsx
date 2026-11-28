@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { Spinner } from './Loader';
 
 const Footer = () => {
   const { setActiveSection, adminLogin } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
 
   const handleAdminClick = () => {
     setIsModalOpen(true);
@@ -17,13 +19,16 @@ const Footer = () => {
     setIsModalOpen(false);
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     if (e) e.preventDefault();
     if (!password) {
       setError('Please enter password');
       return;
     }
-    const res = adminLogin(password);
+    setError('');
+    setChecking(true);
+    const res = await adminLogin(password);
+    setChecking(false);
     if (res.success) {
       setIsModalOpen(false);
       setPassword('');
@@ -39,7 +44,7 @@ const Footer = () => {
         <div className="footer-inner">
           <div className="footer-top">
             <div className="footer-logo">
-              <img id="footerLogoImg" src="/assets/image_2.png" alt="Poovil Logo" />
+              <img id="footerLogoImg" src="/assets/logo.webp" alt="Poovil Logo" />
               <div>
                 <div className="footer-logo-text">POOVIL</div>
                 <div className="footer-tagline">BLOOM.EMPOWER.GROW</div>
@@ -197,6 +202,8 @@ const Footer = () => {
               </div>
               <button
                 type="submit"
+                disabled={checking}
+                aria-busy={checking}
                 style={{
                   width: '100%',
                   padding: '13px',
@@ -210,7 +217,7 @@ const Footer = () => {
                   cursor: 'pointer'
                 }}
               >
-                Enter Admin Panel
+                {checking ? <><Spinner />Checking password...</> : 'Enter Admin Panel'}
               </button>
             </form>
           </div>

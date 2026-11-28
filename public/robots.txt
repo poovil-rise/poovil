@@ -1,7 +1,10 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /my-bookings
 
-# Explicitly Allow AI Answer Engines (GEO Optimization)
+# Explicitly allow AI answer engines (GEO)
 User-agent: Google-Extended
 Allow: /
 

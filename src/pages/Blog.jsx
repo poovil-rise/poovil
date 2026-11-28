@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { useSEO } from '../hooks/useSEO';
+import { PageLoader } from '../components/Loader';
 
 const Blog = () => {
   useSEO({
@@ -9,7 +10,7 @@ const Blog = () => {
     keywords: 'mental health blog, psychology awareness, emotional regulation articles, anxiety management tips, understanding emotions, self care resources'
   });
 
-  const { db } = useApp();
+  const { db, blogsLoading } = useApp();
   const blogsList = db.blogs || [];
   const [selectedBlog, setSelectedBlog] = useState(null);
 
@@ -68,7 +69,7 @@ const Blog = () => {
     <div id="blogSection" className="fade-in" style={{ paddingBottom: '64px' }}>
       {/* HERO BANNER - Styled exactly like Services */}
       <div className="services-hero">
-        <img id="footerLogoImg" src="/assets/image_2.png" alt="Poovil" />
+        <img id="footerLogoImg" src="/assets/logo.webp" alt="Poovil" />
         <div>
           <h2>The Clarity <em>Space</em></h2>
           <p className="hero-subtitle">Calming thoughts, therapeutic insights, and resources for your wellness journey!!</p>
@@ -81,7 +82,9 @@ const Blog = () => {
       </div>
 
       {/* ARTICLES GRID */}
-      {blogsList.length === 0 ? (
+      {blogsLoading && blogsList.length === 0 ? (
+        <PageLoader text="Loading articles..." />
+      ) : blogsList.length === 0 ? (
         <div className="empty-state" style={{ margin: '40px auto', maxWidth: '600px' }}>
           <div className="big">📝</div>
           <p>The Clarity Space is currently preparing new articles. Check back soon!</p>

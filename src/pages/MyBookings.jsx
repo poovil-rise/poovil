@@ -1,10 +1,11 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
+import { PageLoader } from '../components/Loader';
 
 const MyBookings = () => {
-  const { db, currentUser, setActiveSection } = useApp();
+  const { myBookings, currentUser, setActiveSection, authChecked, accountBookingsLoading } = useApp();
 
-  const mine = db.bookings.filter(b => b.userId === currentUser.id || (currentUser.email && b.clientEmail === currentUser.email));
+  const mine = myBookings.filter(b => b.userId === currentUser.id || (currentUser.email && b.clientEmail === currentUser.email));
 
   return (
     <div id="myBookingsSection" className="fade-in" style={{ padding: '32px 48px', maxWidth: '1100px', margin: '0 auto', width: '100%' }}>
@@ -12,12 +13,14 @@ const MyBookings = () => {
         My Bookings
       </h2>
       <div id="myBookingsList">
-        {mine.length === 0 ? (
+        {!authChecked || accountBookingsLoading ? (
+          <PageLoader text="Loading your bookings..." />
+        ) : mine.length === 0 ? (
           <div className="empty-state">
             <div className="big">📅</div>
             <p>
               No bookings yet.{' '}
-              <a href="#" onClick={(e) => { e.preventDefault(); setActiveSection('consultants'); }} style={{ color: 'var(--sage)' }}>
+              <a href="/consultants" onClick={(e) => { e.preventDefault(); setActiveSection('consultants'); }} style={{ color: 'var(--sage)' }}>
                 Book a session
               </a>
             </p>

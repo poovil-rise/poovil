@@ -1,31 +1,42 @@
 import { useEffect } from 'react';
 
-export const useSEO = ({ title, description, keywords }) => {
+const SITE_URL = 'https://poovil.vercel.app';
+
+const setMeta = (selector, attr, value) => {
+  const el = document.querySelector(selector);
+  if (el) el.setAttribute(attr, value);
+};
+
+/**
+ * Updates the page title, description, canonical URL and robots tag for the current page.
+ * Pass noindex: true for private pages (login, my bookings, admin).
+ */
+export const useSEO = ({ title, description, keywords, noindex } = {}) => {
+  const currentPath = window.location.pathname;
   useEffect(() => {
-    if (title) {
-      document.title = title;
-      
-      const ogTitle = document.querySelector('meta[property="og:title"]');
-      if (ogTitle) ogTitle.setAttribute('content', title);
-      
-      const twTitle = document.querySelector('meta[name="twitter:title"]');
-      if (twTitle) twTitle.setAttribute('content', title);
-    }
-    
+    // Always keep canonical + og:url in step with the real page address
+    const path = currentPath.replace(/\/+$/, '') || '/';
+    const url = SITE_URL + (path === '/' ? '/' : path);
+    setMeta('link[rel="canonical"]', 'href', url);
+    setMeta('meta[property="og:url"]', 'content', url);
+
+    if (!title) return;
+
+    document.title = title;
+    setMeta('meta[property="og:title"]', 'content', title);
+    setMeta('meta[name="twitter:title"]', 'content', title);
+    setMeta(
+      'meta[name="robots"]',
+      'content',
+      noindex ? 'noindex, nofollow' : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
+    );
+
     if (description) {
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) metaDesc.setAttribute('content', description);
-      
-      const ogDesc = document.querySelector('meta[property="og:description"]');
-      if (ogDesc) ogDesc.setAttribute('content', description);
-      
-      const twDesc = document.querySelector('meta[name="twitter:description"]');
-      if (twDesc) twDesc.setAttribute('content', description);
+      setMeta('meta[name="description"]', 'content', description);
+      setMeta('meta[property="og:description"]', 'content', description);
+      setMeta('meta[name="twitter:description"]', 'content', description);
     }
-    
-    if (keywords) {
-      const metaKeywords = document.querySelector('meta[name="keywords"]');
-      if (metaKeywords) metaKeywords.setAttribute('content', keywords);
-    }
-  }, [title, description, keywords]);
+
+    if (keywords) setMeta('meta[name="keywords"]', 'content', keywords);
+  }, [title, description, keywords, noindex, currentPath]);
 };

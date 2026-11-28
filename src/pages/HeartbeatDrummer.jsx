@@ -46,7 +46,7 @@ const HeartbeatDrummer = () => {
   // Initialize Audio
   const initAudio = () => {
     if (!bgMusicRef.current) {
-      const bgm = new Audio('/assets/mixkit-silent-descent-614.mp3');
+      const bgm = new Audio('/assets/silent-descent.mp3');
       bgm.loop = true;
       bgm.volume = 0.3;
       bgMusicRef.current = bgm;
@@ -94,9 +94,9 @@ const HeartbeatDrummer = () => {
     if (isMuted) return;
     
     // Choose the heartbeat .wav based on the current pace
-    let src = '/assets/mixkit-heartbeat-medium-speed-495.wav';
-    if (paceStatus === 'slow') src = '/assets/mixkit-slow-heartbeat-494.wav';
-    if (paceStatus === 'fast') src = '/assets/mixkit-fast-heartbeat-493.wav';
+    let src = '/assets/mixkit-heartbeat-medium-speed-495.mp3';
+    if (paceStatus === 'slow') src = '/assets/mixkit-slow-heartbeat-494.mp3';
+    if (paceStatus === 'fast') src = '/assets/mixkit-fast-heartbeat-493.mp3';
     
     if (!thumpRef.current) {
       thumpRef.current = new Audio(src);

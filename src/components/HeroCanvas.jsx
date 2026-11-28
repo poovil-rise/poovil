@@ -284,7 +284,7 @@ const HeroCanvas = () => {
     <div ref={containerRef} className="hero-canvas-container" style={{ width: '100%', height: '100%', position: 'absolute', top: 0, left: 0, overflow: 'hidden' }}>
       <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%' }} />
       <div ref={logoRef} className="hero-center-logo">
-        <img src="/assets/image_2.png" alt="Poovil Psychology Logo" />
+        <img src="/assets/logo.webp" alt="Poovil Psychology Logo" />
       </div>
     </div>
   );

@@ -26,15 +26,16 @@ const Consultants = () => {
       </div>
       <div className="consultants-grid" id="consultantsGrid">
         {consultants.map((c) => {
-          // Adjust images dynamically to match Poovil Psychology clean HTML references
-          const displayPhoto = c.id === 'c1' ? '/assets/image_5.jpeg' : c.photo;
+          const displayPhoto = c.photo;
           return (
             <div key={c.id} className="consultant-card" onClick={() => handleSelectConsultant(c)}>
               <div className="c-photo" style={{ zIndex: 5 }}>
                 <img
                   src={displayPhoto}
                   className="consultant-img"
-                  alt={c.name}
+                  alt={`${c.name}, psychologist – ${c.specialty}`}
+                  loading="lazy"
+                  decoding="async"
                 />
               </div>
               <div className="c-body">

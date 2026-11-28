@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { useApp } from '../context/AppContext';
+import { useApp, pathFor } from '../context/AppContext';
+import { Spinner } from './Loader';
 
 const Navigation = () => {
-  const { currentUser, activeSection, setActiveSection, logout } = useApp();
+  const { currentUser, activeSection, setActiveSection, logout, authChecked } = useApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   
   const handleNavClick = (section) => {
@@ -23,64 +24,72 @@ const Navigation = () => {
 
   return (
     <nav>
-      <div className="nav-logo-wrap" onClick={() => setActiveSection('about')} style={{ cursor: 'pointer' }}>
-        <img src="/assets/image_0.jpeg" className="nav-logo-img" alt="Poovil Logo" />
+      <a href="/" className="nav-logo-wrap" aria-label="Poovil home" onClick={(e) => { e.preventDefault(); setActiveSection('about'); }} style={{ cursor: 'pointer', textDecoration: 'none' }}>
+        <img src="/assets/logo-mark.webp" className="nav-logo-img" alt="Poovil Logo" width="48" height="48" />
         <span style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: '22px', fontWeight: 500, color: 'var(--sage-dark)' }}>
           POOVIL
         </span>
-      </div>
+      </a>
       <div className={`nav-links ${isMenuOpen ? 'open' : ''}`}>
-        <button
+        <a
+          href={pathFor('about')}
           className={`nav-link ${activeSection === 'about' ? 'active-link' : ''}`}
-          onClick={() => handleNavClick('about')}
+          onClick={(e) => { e.preventDefault(); handleNavClick('about'); }}
         >
           About
-        </button>
-        <button
+        </a>
+        <a
+          href={pathFor('consultants')}
           className={`nav-link ${activeSection === 'consultants' || activeSection === 'booking' ? 'active-link' : ''}`}
-          onClick={() => handleNavClick('consultants')}
+          onClick={(e) => { e.preventDefault(); handleNavClick('consultants'); }}
         >
           Our Consultants
-        </button>
-        <button
+        </a>
+        <a
+          href={pathFor('queries')}
           className={`nav-link ${activeSection === 'queries' ? 'active-link' : ''}`}
-          onClick={() => handleNavClick('queries')}
+          onClick={(e) => { e.preventDefault(); handleNavClick('queries'); }}
         >
           Queries &amp; Response
-        </button>
-        <button
+        </a>
+        <a
+          href={pathFor('reachus')}
           className={`nav-link ${activeSection === 'reachus' ? 'active-link' : ''}`}
-          onClick={() => handleNavClick('reachus')}
+          onClick={(e) => { e.preventDefault(); handleNavClick('reachus'); }}
         >
           Reach Us
-        </button>
-        <button
+        </a>
+        <a
+          href={pathFor('services')}
           className={`nav-link ${activeSection === 'services' ? 'active-link' : ''}`}
-          onClick={() => handleNavClick('services')}
+          onClick={(e) => { e.preventDefault(); handleNavClick('services'); }}
         >
           Services
-        </button>
-        <button
+        </a>
+        <a
+          href={pathFor('blog')}
           className={`nav-link ${activeSection === 'blog' ? 'active-link' : ''}`}
-          onClick={() => handleNavClick('blog')}
+          onClick={(e) => { e.preventDefault(); handleNavClick('blog'); }}
         >
           The Clarity Space
-        </button>
-        <button
+        </a>
+        <a
+          href={pathFor('games_hub')}
           className={`nav-link ${['games_hub', 'letters', 'bloom', 'invaders', 'heartbeat'].includes(activeSection) ? 'active-link' : ''}`}
-          onClick={() => handleNavClick('games_hub')}
+          onClick={(e) => { e.preventDefault(); handleNavClick('games_hub'); }}
         >
           Games
-        </button>
-        <button
+        </a>
+        <a
+          href={pathFor('mybookings')}
           className={`nav-link ${activeSection === 'mybookings' ? 'active-link' : ''}`}
-          onClick={() => handleNavClick('mybookings')}
+          onClick={(e) => { e.preventDefault(); handleNavClick('mybookings'); }}
         >
           My Bookings
-        </button>
+        </a>
       </div>
       <div className="nav-right">
-        <button className="hamburger-btn" onClick={() => setIsMenuOpen(!isMenuOpen)}>
+        <button className="hamburger-btn" aria-label="Toggle menu" aria-expanded={isMenuOpen} onClick={() => setIsMenuOpen(!isMenuOpen)}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--sage-dark)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             {isMenuOpen ? (
               <>
@@ -101,9 +110,9 @@ const Navigation = () => {
           id="userAvatar"
           onClick={handleAvatarClick}
           style={{ cursor: 'pointer' }}
-          title={isGuest ? 'Sign In / Register' : `Profile: ${currentUser.name}`}
+          title={!authChecked ? 'Checking sign-in...' : isGuest ? 'Sign In / Register' : `Profile: ${currentUser.name}`}
         >
-          {initial}
+          {!authChecked ? <Spinner size={14} style={{ margin: 0 }} /> : initial}
         </div>
         {!isGuest && (
           <button className="logout-btn" onClick={logout}>

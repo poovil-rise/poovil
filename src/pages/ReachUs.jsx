@@ -7,7 +7,7 @@ const ReachUs = () => {
   return (
     <div id="reachusSection" className="fade-in" style={{ paddingBottom: '48px' }}>
       <div className="reachus-hero">
-        <img id="footerLogoImg" src="/assets/image_2.png" alt="Poovil" />
+        <img id="footerLogoImg" src="/assets/logo.webp" alt="Poovil" />
         <div>
           <h2>Reach <em>Us</em></h2>
           <p className="hero-subtitle">We're here for you — connect with us on any platform that feels comfortable!!</p>
@@ -16,7 +16,7 @@ const ReachUs = () => {
 
       <div className="why-choose-wrap">
         <div className="why-choose-icon">
-          <img src="/assets/megaphone.jpg" alt="Megaphone Reach Us" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '16px' }} />
+          <img src="/assets/megaphone.webp" alt="Megaphone – reach the Poovil team" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '16px' }} />
         </div>
         <div className="why-choose-text">
           <h3>Why choose us:</h3>

@@ -1,12 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+
+const LIVE_REFRESH_MS = 15000; // check the sheet for new bookings every 15 seconds
 import { useApp } from '../context/AppContext';
+import { Spinner } from '../components/Loader';
 
 const AdminDashboard = () => {
   const { 
     db, 
     setDb, 
     logout, 
-    APPS_SCRIPT_URL, 
+    adminRequest, 
     showToast,
     addBlogPost,
     updateBlogPost,
@@ -23,27 +26,37 @@ const AdminDashboard = () => {
   const [blogContent, setBlogContent] = useState('');
   const [blogId, setBlogId] = useState(null);
   const [isEditingBlog, setIsEditingBlog] = useState(false);
+  const [blogSaving, setBlogSaving] = useState(false);
+  const [busyIds, setBusyIds] = useState([]); // bookings / posts currently being updated
+  const markBusy = (id, on) => setBusyIds(prev => (on ? [...prev, id] : prev.filter(x => x !== id)));
 
-  const handleBlogSubmit = (e) => {
+  const handleBlogSubmit = async (e) => {
     e.preventDefault();
+    if (blogSaving) return;
     if (!blogTitle.trim() || !blogSpecialty.trim() || !blogAuthor.trim() || !blogContent.trim()) {
       showToast('Please fill out all fields');
       return;
     }
 
+    setBlogSaving(true);
+    let ok;
     if (isEditingBlog) {
-      updateBlogPost(blogId, {
+      ok = await updateBlogPost(blogId, {
         title: blogTitle,
         specialty: blogSpecialty,
         author: blogAuthor,
         icon: blogIcon,
         content: blogContent
       });
-      setIsEditingBlog(false);
-      setBlogId(null);
+      if (ok) {
+        setIsEditingBlog(false);
+        setBlogId(null);
+      }
     } else {
-      addBlogPost(blogTitle, blogContent, blogAuthor, blogIcon, blogSpecialty);
+      ok = await addBlogPost(blogTitle, blogContent, blogAuthor, blogIcon, blogSpecialty);
     }
+    setBlogSaving(false);
+    if (!ok) return; // keep what was typed so it can be retried
 
     // Reset Form
     setBlogTitle('');
@@ -69,9 +82,11 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleDeleteBlog = (id) => {
+  const handleDeleteBlog = async (id) => {
     if (window.confirm('Are you sure you want to delete this article?')) {
-      deleteBlogPost(id);
+      markBusy(id, true);
+      await deleteBlogPost(id);
+      markBusy(id, false);
     }
   };
 
@@ -94,20 +109,43 @@ const AdminDashboard = () => {
     today: 0
   });
 
+  // Live updates: the first load shows a spinner, later refreshes happen quietly in the background
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [liveError, setLiveError] = useState(false);
+  const [, setTick] = useState(0);
+  const fetchingRef = useRef(false);
+  const hasDataRef = useRef(false);
+  const knownIdsRef = useRef(null);
+
   const fetchLiveBookings = async () => {
-    setLoading(true);
+    if (fetchingRef.current) return; // a request is already running
+    fetchingRef.current = true;
+    if (!hasDataRef.current) setLoading(true);
     try {
-      const response = await fetch(`${APPS_SCRIPT_URL}?action=getBookings`);
-      const data = await response.json();
+      const data = await adminRequest('getBookings', {}, { quiet: hasDataRef.current }); // background checks don't flash the loading bar
+      if (data.status !== 'success') throw new Error(data.error || 'request failed');
       const bookings = data.bookings || [];
+
+      // Tell the admin when a new booking arrives
+      const ids = new Set(bookings.map(b => String(b.bookingId)));
+      if (knownIdsRef.current) {
+        const fresh = bookings.filter(b => !knownIdsRef.current.has(String(b.bookingId)));
+        if (fresh.length === 1) showToast(`New booking: ${fresh[0].clientName} with ${fresh[0].consultant}`);
+        else if (fresh.length > 1) showToast(`${fresh.length} new bookings`);
+      }
+      knownIdsRef.current = ids;
+
       setAppsScriptBookings(bookings);
       calculateStats(bookings);
+      hasDataRef.current = true;
+      setLastUpdated(Date.now());
+      setLiveError(false);
     } catch (error) {
-      console.warn("Could not fetch live bookings from Sheets, using local bookings fallback:", error);
-      // Fallback to local db.bookings
-      setAppsScriptBookings(db.bookings);
-      calculateStats(db.bookings);
+      console.warn("Could not fetch live bookings from Sheets:", error);
+      if (!hasDataRef.current) showToast('Could not load bookings. Retrying...');
+      setLiveError(true);
     } finally {
+      fetchingRef.current = false;
       setLoading(false);
     }
   };
@@ -128,16 +166,41 @@ const AdminDashboard = () => {
 
   useEffect(() => {
     fetchLiveBookings();
-  }, [db.bookings]);
+
+    // Poll while the tab is visible; pause when it's hidden and catch up when it's back
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchLiveBookings();
+    }, LIVE_REFRESH_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') fetchLiveBookings(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+
+    // Re-render every 5s so "updated Xs ago" stays accurate
+    const ticker = setInterval(() => setTick(t => t + 1), 5000);
+
+    return () => {
+      clearInterval(poll);
+      clearInterval(ticker);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const secondsAgo = lastUpdated ? Math.max(0, Math.round((Date.now() - lastUpdated) / 1000)) : null;
+  const liveLabel = liveError
+    ? 'Connection problem — retrying'
+    : secondsAgo === null
+      ? 'Connecting...'
+      : secondsAgo < 5 ? 'Live · updated just now' : `Live · updated ${secondsAgo}s ago`;
 
   const handleMarkDone = async (bookingId) => {
-    showToast('Updating booking status...');
+    markBusy(bookingId, true);
     try {
       // 1. Sync with Google Sheets
-      await fetch(`${APPS_SCRIPT_URL}?action=updateStatus&bookingId=${bookingId}&status=done`, {
-        method: 'GET',
-        mode: 'no-cors' // Google script redirection handles no-cors
-      });
+      const result = await adminRequest('updateStatus', { bookingId, status: 'done' });
+      if (result.status !== 'success') throw new Error(result.error || 'update failed');
+      setTimeout(fetchLiveBookings, 500);
       
       // 2. Update local state
       setDb(prev => {
@@ -160,6 +223,8 @@ const AdminDashboard = () => {
     } catch (error) {
       console.error("Could not update booking status:", error);
       showToast('Could not update status');
+    } finally {
+      markBusy(bookingId, false);
     }
   };
 
@@ -206,14 +271,21 @@ const AdminDashboard = () => {
           </div>
           
           <div style={{ padding: '0 48px', margin: '16px auto', maxWidth: '1100px', width: '100%', textAlign: 'right' }}>
-            <button 
-              className="complete-btn" 
-              onClick={fetchLiveBookings} 
-              disabled={loading}
-              style={{ background: 'var(--sage)', color: '#fff', borderRadius: '8px', padding: '8px 16px' }}
+            <span
+              title="Bookings update automatically every 15 seconds"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: 'var(--text-muted)' }}
             >
-              {loading ? 'Refreshing...' : '🔄 Refresh Live Data'}
-            </button>
+              <span
+                style={{
+                  width: '9px',
+                  height: '9px',
+                  borderRadius: '50%',
+                  background: liveError ? '#e67e22' : '#2ecc71',
+                  boxShadow: liveError ? 'none' : '0 0 0 4px rgba(46, 204, 113, 0.18)'
+                }}
+              />
+              {liveLabel}
+            </span>
           </div>
 
           <div className="admin-stats" style={{ marginTop: '16px' }} id="adminStats">
@@ -284,8 +356,9 @@ const AdminDashboard = () => {
                         <button 
                           className="complete-btn" 
                           onClick={() => handleMarkDone(b.bookingId || b.id)}
+                          disabled={busyIds.includes(b.bookingId || b.id)}
                         >
-                          Mark Done
+                          {busyIds.includes(b.bookingId || b.id) ? <><Spinner size={12} />Saving...</> : 'Mark Done'}
                         </button>
                       </td>
                     </tr>
@@ -413,9 +486,10 @@ const AdminDashboard = () => {
                         <button 
                           className="complete-btn" 
                           onClick={() => handleDeleteBlog(blog.id)}
+                          disabled={busyIds.includes(blog.id)}
                           style={{ padding: '6px 10px', fontSize: '12px', background: '#ffebee', color: '#c62828' }}
                         >
-                          🗑️ Delete
+                          {busyIds.includes(blog.id) ? <><Spinner size={12} />Deleting...</> : '🗑️ Delete'}
                         </button>
                       </div>
                     </div>
@@ -525,8 +599,12 @@ const AdminDashboard = () => {
                     type="submit" 
                     className="btn-select" 
                     style={{ padding: '12px', flex: 1 }}
+                    disabled={blogSaving}
+                    aria-busy={blogSaving}
                   >
-                    {isEditingBlog ? 'Save Changes ✓' : 'Publish Article 🚀'}
+                    {blogSaving
+                      ? <><Spinner />{isEditingBlog ? 'Saving...' : 'Publishing...'}</>
+                      : isEditingBlog ? 'Save Changes ✓' : 'Publish Article 🚀'}
                   </button>
                   {isEditingBlog && (
                     <button 
